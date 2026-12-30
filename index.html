@@ -3,64 +3,607 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fantasy Football League History</title>
+<title>Ultimate Fantasy Football League History</title>
 <style>
+:root {
+  --bg:#0b1220;
+  --panel:#18243a;
+  --blue:#38bdf8;
+  --gold:#fbbf24;
+  --text:#f1f5f9;
+}
+* { box-sizing:border-box }
 body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #101827;
-  color: white;
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
 }
 header {
-  background: #18283f;
-  padding: 30px 20px;
-  text-align: center;
+  text-align:center;
+  padding:45px 15px;
+  background:linear-gradient(135deg,#142d4e,#0b1220);
 }
-h1 { color: #38bdf8; }
+h1 { color:var(--gold);font-size:clamp(26px,5vw,42px) }
+h2 { color:var(--blue) }
 nav {
-  background: #243750;
-  padding: 15px;
-  text-align: center;
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:10px;
+  background:#111e32;
+  padding:15px;
 }
-nav a {
-  color: white;
-  margin: 10px;
-  text-decoration: none;
+button,select {
+  background:#243b59;
+  color:white;
+  padding:11px 15px;
+  border:1px solid #4b6485;
+  border-radius:8px;
+  cursor:pointer;
 }
-section {
-  max-width: 1000px;
-  margin: auto;
-  padding: 30px 20px;
+button:hover { background:#34577f }
+button:focus-visible,select:focus-visible {
+  outline:3px solid var(--gold);
 }
+main { max-width:1150px;margin:auto;padding:20px }
+section { display:none }
+section.active { display:block }
 .card {
-  background: #1e293b;
-  padding: 20px;
-  margin: 15px 0;
-  border-radius: 10px;
+  background:var(--panel);
+  padding:20px;
+  border-radius:12px;
+  margin:15px 0;
 }
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:15px;
+}
+.stat { font-size:27px;color:var(--gold);font-weight:bold }
+.small { color:#b9c8dc;font-size:13px }
+.tablewrap { overflow-x:auto }
+table { width:100%;border-collapse:collapse;min-width:520px }
+th,td { padding:11px;text-align:left;border-bottom:1px solid #34445d }
+th { color:var(--gold) }
+tr:hover { background:#22334e }
+footer { text-align:center;padding:30px;color:#b9c8dc }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>Fantasy Football League History</h1>
-  <p>ESPN League #250645</p>
+<h1>Ultimate Fantasy Football League History</h1>
+<p>ESPN Fantasy Football | League #250645</p>
+<p>2016–2026 | Championships • Records • Rivalries</p>
+<div id="status" aria-live="polite">Loading league history...</div>
 </header>
 
-<nav>
-  <a href="#champions">Champions</a>
-  <a href="#records">Records</a>
-  <a href="#rivalries">Rivalries</a>
-  <a href="#funstats">Fun Stats</a>
+<nav id="navigation">
+<button data-tab="home">Dashboard</button>
+<button data-tab="champions">Champions</button>
+<button data-tab="standings">All-Time Standings</button>
+<button data-tab="records">League Records</button>
+<button data-tab="rivalries">Rivalries</button>
+<button data-tab="fun">Fun Stats</button>
+<button data-tab="seasons">Seasons</button>
 </nav>
 
+<main>
+<section id="home" class="active">
+<h2>League Dashboard</h2>
+<div id="dashboard" class="grid"></div>
+<h2>Recent Champions</h2>
+<div id="recent"></div>
+</section>
+
 <section id="champions">
-  <h2>Championship Hall of Fame</h2>
-  <div class="card">Historical champions coming soon.</div>
+<h2>Championship Hall of Fame</h2>
+<div id="championTable"></div>
+<h2>Championships by Franchise</h2>
+<div id="titleTable"></div>
+</section>
+
+<section id="standings">
+<h2>All-Time Franchise Standings</h2>
+<p class="small">
+Franchises are grouped by ESPN primary owner ID.
+Regular-season games only.
+</p>
+<div id="standingsTable"></div>
 </section>
 
 <section id="records">
-  <h2>All-Time League Records</h2>
-  <div class="card">Highest weekly scores, closest matchups, and biggest blowouts.</div>
+<h2>Highest Weekly Scores</h2>
+<div id="highScores"></div>
+<h2>Closest Matchups</h2>
+<div id="closest"></div>
+<h2>Biggest Blowouts</h2>
+<div id="blowouts"></div>
 </section>
 
+<section id="rivalries">
+<h2>Greatest Rivalries</h2>
+<p class="small">
+Ranked by total meetings, with close-game counts
+and average winning margins.
+</p>
+<div id="rivalryTable"></div>
+</section>
+
+<section id="fun">
+<h2>Heartbreak Hall of Fame</h2>
+<p>Highest-scoring teams that still lost.</p>
+<div id="heartbreak"></div>
+
+<h2>Luckiest Wins</h2>
+<p>Lowest scores that still earned a victory.</p>
+<div id="lucky"></div>
+
+<h2>Winning and Losing Streaks</h2>
+<div id="streaks"></div>
+
+<h2>Most Unlucky Seasons</h2>
+<p>Teams that scored heavily but struggled to win.</p>
+<div id="unlucky"></div>
+</section>
+
+<section id="seasons">
+<h2>Season Explorer</h2>
+<label for="seasonSelect">Choose a season:</label>
+<select id="seasonSelect"></select>
+<div id="seasonDetails"></div>
+</section>
+</main>
+
+<footer>
+Fantasy Football League #250645<br>
+Historical data provided by ESPN exports.
+</footer>
+
+<script>
+"use strict";
+
+const years = Array.from({length:11},(_,i)=>2016+i);
+const seasons = [];
+const games = [];
+const franchises = new Map();
+const champions = [];
+
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toFixed(1);
+const esc = s => String(s ?? "").replace(
+  /[&<>"']/g,
+  c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  })[c]
+);
+
+function list(x) {
+  return Array.isArray(x) ? x : Object.values(x || {});
+}
+
+function franchiseKey(team,year) {
+  return team.primaryOwner ||
+    team.owners?.[0] ||
+    year + ":" + team.id;
+}
+
+function getFranchise(team,year) {
+  const key = franchiseKey(team,year);
+  if (!franchises.has(key)) {
+    franchises.set(key,{
+      key,
+      name:team.name || "Team "+team.id,
+      wins:0,losses:0,ties:0,
+      pf:0,pa:0,games:0,
+      titles:0,seasons:new Set(),
+      results:[]
+    });
+  }
+  const f=franchises.get(key);
+  if (year >= (f.latestYear || 0)) {
+    f.name=team.name || f.name;
+    f.latestYear=year;
+  }
+  f.seasons.add(year);
+  return f;
+}
+
+function addSeason(data,year) {
+  const teams=list(data.teams);
+  const byId=new Map(teams.map(t=>[Number(t.id),t]));
+  const season={year,teams,byId};
+  seasons.push(season);
+
+  for(const t of teams) {
+    const f=getFranchise(t,year);
+    const r=t.record?.overall || {};
+    const wins=Number(r.wins)||0;
+    const losses=Number(r.losses)||0;
+    const ties=Number(r.ties)||0;
+    f.wins+=wins;
+    f.losses+=losses;
+    f.ties+=ties;
+    f.games+=wins+losses+ties;
+    f.pf+=Number(r.pointsFor)||0;
+    f.pa+=Number(r.pointsAgainst)||0;
+    f.results.push({
+      year,name:t.name,wins,losses,
+      pf:Number(r.pointsFor)||0
+    });
+  }
+
+  const champ=teams.find(t=>t.rankCalculatedFinal===1);
+  if(champ) {
+    const f=getFranchise(champ,year);
+    f.titles++;
+    champions.push({
+      year,name:champ.name,key:f.key
+    });
+  }
+
+  for(const m of list(data.schedule)) {
+    if(!m.home || !m.away) continue;
+    if(!["HOME","AWAY","TIE"].includes(m.winner)) continue;
+
+    const home=byId.get(Number(m.home.teamId));
+    const away=byId.get(Number(m.away.teamId));
+    if(!home || !away) continue;
+
+    const hs=Number(m.home.totalPoints);
+    const as=Number(m.away.totalPoints);
+    if(!Number.isFinite(hs)||!Number.isFinite(as)) continue;
+
+    const week=Number(m.matchupPeriodId);
+    const tier=m.playoffTierType || "NONE";
+    const h=getFranchise(home,year);
+    const a=getFranchise(away,year);
+
+    games.push({
+      year,week,tier,
+      home:home.name,away:away.name,
+      hk:h.key,ak:a.key,
+      hs,as,
+      margin:Math.abs(hs-as),
+      winner:m.winner
+    });
+  }
+}
+
+function table(headers,rows) {
+  if(!rows.length) return '<div class="card">No data available.</div>';
+  return '<div class="card tablewrap"><table><thead><tr>'+
+    headers.map(h=>'<th>'+esc(h)+'</th>').join('')+
+    '</tr></thead><tbody>'+
+    rows.map(row=>'<tr>'+
+      row.map(v=>'<td>'+esc(v)+'</td>').join('')+
+      '</tr>').join('')+
+    '</tbody></table></div>';
+}
+
+function card(label,value) {
+  return '<div class="card"><div class="small">'+
+    esc(label)+'</div><div class="stat">'+
+    esc(value)+'</div></div>';
+}
+
+function matchupRows(arr) {
+  return arr.map(g=>[
+    g.year,
+    "Week "+g.week,
+    g.home+" "+fmt(g.hs),
+    g.away+" "+fmt(g.as),
+    fmt(g.margin),
+    g.tier==="NONE"?"Regular":"Playoff"
+  ]);
+}
+
+function render() {
+  const fs=[...franchises.values()];
+  const regular=games.filter(g=>g.tier==="NONE");
+  const complete=games.filter(g=>g.tier==="NONE" ||
+    g.tier==="WINNERS_BRACKET");
+
+  $("dashboard").innerHTML=
+    card("Seasons Loaded",seasons.length)+
+    card("Franchises",fs.length)+
+    card("Completed Matchups",games.length)+
+    card("Champions Identified",champions.length);
+
+  $("recent").innerHTML=table(
+    ["Season","Champion"],
+    [...champions].sort((a,b)=>b.year-a.year)
+      .slice(0,5).map(c=>[c.year,c.name])
+  );
+
+  $("championTable").innerHTML=table(
+    ["Season","Champion"],
+    [...champions].sort((a,b)=>b.year-a.year)
+      .map(c=>[c.year,c.name])
+  );
+
+  $("titleTable").innerHTML=table(
+    ["Franchise","Championships"],
+    fs.filter(f=>f.titles)
+      .sort((a,b)=>b.titles-a.titles)
+      .map(f=>[f.name,f.titles])
+  );
+
+  $("standingsTable").innerHTML=table(
+    ["Franchise","W","L","T","Win %","Points For"],
+    [...fs].sort((a,b)=>
+      b.wins/(b.games||1)-a.wins/(a.games||1))
+      .map(f=>[
+        f.name,f.wins,f.losses,f.ties,
+        ((f.wins+f.ties/2)/(f.games||1)*100).toFixed(1)+"%",
+        fmt(f.pf)
+      ])
+  );
+
+  const scoreEntries=[];
+  for(const g of complete) {
+    scoreEntries.push({
+      ...g,team:g.home,opponent:g.away,score:g.hs
+    });
+    scoreEntries.push({
+      ...g,team:g.away,opponent:g.home,score:g.as
+    });
+  }
+
+  $("highScores").innerHTML=table(
+    ["Year","Week","Team","Score","Opponent"],
+    scoreEntries.sort((a,b)=>b.score-a.score)
+      .slice(0,25).map(g=>[
+        g.year,g.week,g.team,fmt(g.score),g.opponent
+      ])
+  );
+
+  $("closest").innerHTML=table(
+    ["Year","Week","Home","Away","Margin","Type"],
+    [...complete].sort((a,b)=>a.margin-b.margin)
+      .slice(0,25).map(g=>matchupRows([g])[0])
+  );
+
+  $("blowouts").innerHTML=table(
+    ["Year","Week","Home","Away","Margin","Type"],
+    [...complete].sort((a,b)=>b.margin-a.margin)
+      .slice(0,25).map(g=>matchupRows([g])[0])
+  );
+
+  const rivalryMap=new Map();
+
+  for(const g of regular) {
+    const ids=[g.hk,g.ak].sort();
+    if(ids[0]===ids[1]) continue;
+    const key=ids.join("|");
+
+    if(!rivalryMap.has(key)) {
+      rivalryMap.set(key,{
+        ids,meetings:0,close:0,
+        totalMargin:0,wins:{}
+      });
+    }
+
+    const r=rivalryMap.get(key);
+    r.meetings++;
+    r.totalMargin+=g.margin;
+    if(g.margin<=5) r.close++;
+
+    const winner=g.winner==="HOME"?g.hk:
+      g.winner==="AWAY"?g.ak:null;
+
+    if(winner) r.wins[winner]=(r.wins[winner]||0)+1;
+  }
+
+  $("rivalryTable").innerHTML=table(
+    ["Rivalry","Meetings","Head-to-Head","Close Games","Avg Margin"],
+    [...rivalryMap.values()]
+      .sort((a,b)=>b.meetings-a.meetings ||
+        b.close-a.close)
+      .slice(0,30)
+      .map(r=>{
+        const a=franchises.get(r.ids[0]);
+        const b=franchises.get(r.ids[1]);
+        return [
+          a.name+" vs "+b.name,
+          r.meetings,
+          (r.wins[r.ids[0]]||0)+"–"+
+          (r.wins[r.ids[1]]||0),
+          r.close,
+          fmt(r.totalMargin/r.meetings)
+        ];
+      })
+  );
+
+  const losses=[];
+  const wins=[];
+
+  for(const g of regular) {
+    if(g.winner==="TIE") continue;
+
+    const homeWon=g.winner==="HOME";
+    wins.push({
+      ...g,team:homeWon?g.home:g.away,
+      score:homeWon?g.hs:g.as
+    });
+    losses.push({
+      ...g,team:homeWon?g.away:g.home,
+      score:homeWon?g.as:g.hs
+    });
+  }
+
+  $("heartbreak").innerHTML=table(
+    ["Year","Week","Team","Points","Lost By"],
+    losses.sort((a,b)=>b.score-a.score)
+      .slice(0,20)
+      .map(g=>[g.year,g.week,g.team,fmt(g.score),fmt(g.margin)])
+  );
+
+  $("lucky").innerHTML=table(
+    ["Year","Week","Team","Winning Score"],
+    wins.sort((a,b)=>a.score-b.score)
+      .slice(0,20)
+      .map(g=>[g.year,g.week,g.team,fmt(g.score)])
+  );
+
+  const streakResults=[];
+  for(const s of seasons) {
+    for(const t of s.teams) {
+      const key=franchiseKey(t,s.year);
+      const sequence=regular
+        .filter(g=>g.year===s.year &&
+          (g.hk===key||g.ak===key))
+        .sort((a,b)=>a.week-b.week)
+        .map(g=>{
+          if(g.winner==="TIE") return "T";
+          const won=(g.winner==="HOME"&&g.hk===key)||
+            (g.winner==="AWAY"&&g.ak===key);
+          return won?"W":"L";
+        });
+      let last="",count=0;
+      for(const result of sequence) {
+        if(result===last) count++;
+        else {last=result;count=1}
+        if(result!=="T") streakResults.push({
+          year:s.year,name:t.name,type:result,length:count
+        });
+      }
+    }
+  }
+
+  $("streaks").innerHTML=table(
+    ["Season","Team","Type","Games"],
+    streakResults.sort((a,b)=>b.length-a.length)
+      .slice(0,20)
+      .map(s=>[
+        s.year,s.name,
+        s.type==="W"?"Winning":"Losing",
+        s.length
+      ])
+  );
+
+  const unlucky=[];
+  for(const s of seasons) {
+    const ranked=[...s.teams].sort((a,b)=>
+      (b.record?.overall?.pointsFor||0)-
+      (a.record?.overall?.pointsFor||0)
+    );
+    ranked.forEach((t,i)=>{
+      const r=t.record?.overall||{};
+      if((r.losses||0)>(r.wins||0)) {
+        unlucky.push({
+          year:s.year,name:t.name,
+          rank:i+1,wins:r.wins||0,
+          losses:r.losses||0,
+          pf:r.pointsFor||0
+        });
+      }
+    });
+  }
+
+  $("unlucky").innerHTML=table(
+    ["Year","Team","Scoring Rank","Record","Points"],
+    unlucky.sort((a,b)=>a.rank-b.rank)
+      .slice(0,20)
+      .map(t=>[
+        t.year,t.name,t.rank,
+        t.wins+"–"+t.losses,fmt(t.pf)
+      ])
+  );
+
+  const select=$("seasonSelect");
+  select.innerHTML="";
+  [...seasons].sort((a,b)=>b.year-a.year)
+    .forEach(s=>{
+      const option=document.createElement("option");
+      option.value=s.year;
+      option.textContent=s.year;
+      select.appendChild(option);
+    });
+
+  select.addEventListener("change",renderSeason);
+  renderSeason();
+}
+
+function renderSeason() {
+  const year=Number($("seasonSelect").value);
+  const s=seasons.find(x=>x.year===year);
+  if(!s) return;
+
+  const rows=[...s.teams].sort((a,b)=>{
+    const ar=a.record?.overall||{};
+    const br=b.record?.overall||{};
+    return (br.wins||0)-(ar.wins||0) ||
+      (br.pointsFor||0)-(ar.pointsFor||0);
+  }).map(t=>{
+    const r=t.record?.overall||{};
+    return [
+      t.name,r.wins||0,r.losses||0,
+      fmt(r.pointsFor||0),
+      fmt(r.pointsAgainst||0),
+      t.rankCalculatedFinal||"—"
+    ];
+  });
+
+  const champion=champions.find(c=>c.year===year);
+
+  $("seasonDetails").innerHTML=
+    '<div class="card"><h3>'+
+    esc(year)+' Champion: '+
+    esc(champion?.name||"Not identified")+
+    '</h3></div>'+
+    table(
+      ["Team","W","L","Points For","Points Against","Final Rank"],
+      rows
+    );
+}
+
+document.querySelectorAll("#navigation button")
+  .forEach(button=>{
+    button.addEventListener("click",()=>{
+      document.querySelectorAll("main section")
+        .forEach(s=>s.classList.remove("active"));
+      $(button.dataset.tab).classList.add("active");
+    });
+  });
+
+async function load() {
+  const failed=[];
+
+  for(const year of years) {
+    try {
+      const response=await fetch(
+        "./ESPN"+year+".json",
+        {cache:"no-store"}
+      );
+      if(!response.ok) throw Error("HTTP "+response.status);
+
+      const data=await response.json();
+      const seasonData=Array.isArray(data)?data[0]:data;
+
+      if(!seasonData ||
+         Number(seasonData.seasonId)!==year ||
+         !seasonData.teams ||
+         !seasonData.schedule) {
+        throw Error("Unexpected ESPN data format");
+      }
+
+      addSeason(seasonData,year);
+    } catch(error) {
+      failed.push(year+" ("+error.message+")");
+    }
+  }
+
+  $("status").textContent=
+    "Loaded "+seasons.length+" of "+years.length+" seasons"+
+    (failed.length?". Missing: "+failed.join(", "):"");
+
+  render();
+}
+
+load();
+</script>
+</body>
+</html>
