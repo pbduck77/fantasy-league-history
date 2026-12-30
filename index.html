@@ -603,7 +603,381 @@ async function load() {
   render();
 }
 
-load();
+/* ULTIMATE LEAGUE HISTORY EXPANSION */
+
+function addExtraTab(id, title) {
+  const button = document.createElement("button");
+  button.textContent = title;
+  button.type = "button";
+
+  button.addEventListener("click", () => {
+    document.querySelectorAll("main section")
+      .forEach(s => s.classList.remove("active"));
+
+    document.getElementById(id).classList.add("active");
+  });
+
+  document.getElementById("navigation").appendChild(button);
+
+  const section = document.createElement("section");
+  section.id = id;
+  section.innerHTML = "<h2>" + title + "</h2>";
+
+  document.querySelector("main").appendChild(section);
+}
+
+addExtraTab("profiles", "Franchise Profiles");
+addExtraTab("explorer", "Rivalry Explorer");
+addExtraTab("recordbook", "Record Book");
+addExtraTab("timeline", "Championship Timeline");
+addExtraTab("awards", "Fantasy Awards");
+
+function profileOptions() {
+  return [...franchises.values()]
+    .sort((a,b) => a.name.localeCompare(b.name))
+    .map(f =>
+      `<option value="${esc(f.key)}">${esc(f.name)}</option>`
+    ).join("");
+}
+
+function buildProfiles() {
+  const section = document.getElementById("profiles");
+
+  section.innerHTML = `
+    <h2>Franchise Hall of Fame</h2>
+    <p>Explore every manager's fantasy football legacy.</p>
+
+    <div class="card">
+      <label for="profileSelect">Select Franchise</label>
+      <select id="profileSelect">
+        ${profileOptions()}
+      </select>
+    </div>
+
+    <div id="profileDetails"></div>
+  `;
+
+  const select = document.getElementById("profileSelect");
+
+  function showProfile() {
+    const f = franchises.get(select.value);
+    if (!f) return;
+
+    const pct = f.games
+      ? ((f.wins + f.ties / 2) / f.games * 100).toFixed(1)
+      : "0.0";
+
+    document.getElementById("profileDetails").innerHTML = `
+      <div class="grid">
+        ${card("Career Wins", f.wins)}
+        ${card("Career Losses", f.losses)}
+        ${card("Winning Percentage", pct + "%")}
+        ${card("Championships", f.titles)}
+        ${card("Career Points", fmt(f.pf))}
+        ${card("Seasons Played", f.seasons.size)}
+      </div>
+
+      <h3>Season-by-Season History</h3>
+
+      ${table(
+        ["Year","Team Name","Wins","Losses","Points"],
+        [...f.results]
+          .sort((a,b) => b.year - a.year)
+          .map(r => [
+            r.year,
+            r.name,
+            r.wins,
+            r.losses,
+            fmt(r.pf)
+          ])
+      )}
+    `;
+  }
+
+  select.addEventListener("change", showProfile);
+  showProfile();
+}
+
+function buildRivalryExplorer() {
+  const section = document.getElementById("explorer");
+
+  section.innerHTML = `
+    <h2>Head-to-Head Rivalry Explorer</h2>
+    <p>Settle the debate over who owns whom.</p>
+
+    <div class="card">
+      <label for="rivalA">Franchise One</label>
+      <select id="rivalA">${profileOptions()}</select>
+
+      <label for="rivalB">Franchise Two</label>
+      <select id="rivalB">${profileOptions()}</select>
+    </div>
+
+    <div id="rivalResults"></div>
+  `;
+
+  const a = document.getElementById("rivalA");
+  const b = document.getElementById("rivalB");
+
+  if (b.options.length > 1) b.selectedIndex = 1;
+
+  function compare() {
+    const fa = franchises.get(a.value);
+    const fb = franchises.get(b.value);
+
+    if (!fa || !fb || fa.key === fb.key) {
+      document.getElementById("rivalResults").textContent =
+        "Select two different franchises.";
+      return;
+    }
+
+    const meetings = games.filter(g =>
+      g.tier === "NONE" &&
+      (
+        (g.hk === fa.key && g.ak === fb.key) ||
+        (g.hk === fb.key && g.ak === fa.key)
+      )
+    ).sort((x,y) =>
+      y.year - x.year || y.week - x.week
+    );
+
+    let aw = 0;
+    let bw = 0;
+    let ties = 0;
+
+    for (const g of meetings) {
+      if (g.winner === "TIE") {
+        ties++;
+        continue;
+      }
+
+      const winner = g.winner === "HOME" ? g.hk : g.ak;
+
+      if (winner === fa.key) aw++;
+      if (winner === fb.key) bw++;
+    }
+
+    document.getElementById("rivalResults").innerHTML = `
+      <div class="grid">
+        ${card(fa.name + " Wins", aw)}
+        ${card(fb.name + " Wins", bw)}
+        ${card("Total Meetings", meetings.length)}
+        ${card("Games Within 5 Points",
+          meetings.filter(g => g.margin <= 5).length)}
+      </div>
+
+      <h3>Complete Matchup History</h3>
+
+      ${table(
+        ["Season","Week","Home","Away","Margin"],
+        meetings.map(g => [
+          g.year,
+          g.week,
+          g.home + " " + fmt(g.hs),
+          g.away + " " + fmt(g.as),
+          fmt(g.margin)
+        ])
+      )}
+    `;
+  }
+
+  a.addEventListener("change", compare);
+  b.addEventListener("change", compare);
+
+  compare();
+}
+
+function buildRecordBook() {
+  const section = document.getElementById("recordbook");
+
+  const regular = games.filter(g => g.tier === "NONE");
+
+  const performances = regular.flatMap(g => [
+    {
+      year:g.year,
+      week:g.week,
+      team:g.home,
+      points:g.hs
+    },
+    {
+      year:g.year,
+      week:g.week,
+      team:g.away,
+      points:g.as
+    }
+  ]);
+
+  const highest = [...performances]
+    .sort((a,b) => b.points - a.points)
+    .slice(0,20);
+
+  const lowest = [...performances]
+    .sort((a,b) => a.points - b.points)
+    .slice(0,20);
+
+  const closest = [...regular]
+    .sort((a,b) => a.margin - b.margin)
+    .slice(0,20);
+
+  const blowouts = [...regular]
+    .sort((a,b) => b.margin - a.margin)
+    .slice(0,20);
+
+  section.innerHTML = `
+    <h2>The Official League Record Book</h2>
+
+    <h3>20 Highest Weekly Scores</h3>
+    ${table(
+      ["Year","Week","Team","Points"],
+      highest.map(g => [
+        g.year,g.week,g.team,fmt(g.points)
+      ])
+    )}
+
+    <h3>20 Lowest Weekly Scores</h3>
+    ${table(
+      ["Year","Week","Team","Points"],
+      lowest.map(g => [
+        g.year,g.week,g.team,fmt(g.points)
+      ])
+    )}
+
+    <h3>20 Closest Games</h3>
+    ${table(
+      ["Year","Week","Matchup","Margin"],
+      closest.map(g => [
+        g.year,
+        g.week,
+        g.home + " vs " + g.away,
+        fmt(g.margin)
+      ])
+    )}
+
+    <h3>20 Biggest Blowouts</h3>
+    ${table(
+      ["Year","Week","Matchup","Margin"],
+      blowouts.map(g => [
+        g.year,
+        g.week,
+        g.home + " vs " + g.away,
+        fmt(g.margin)
+      ])
+    )}
+  `;
+}
+
+function buildTimeline() {
+  const section = document.getElementById("timeline");
+
+  const sorted = [...champions]
+    .sort((a,b) => a.year - b.year);
+
+  section.innerHTML = `
+    <h2>Championship Timeline</h2>
+    <p>Every season. Every champion. Every legacy.</p>
+
+    ${sorted.map(c => `
+      <div class="card"
+        style="border-left:5px solid #fbbf24">
+        <div class="small">${c.year} CHAMPION</div>
+        <div class="stat">${esc(c.name)}</div>
+      </div>
+    `).join("")}
+  `;
+}
+
+function buildAwards() {
+  const section = document.getElementById("awards");
+
+  const rows = [];
+
+  for (const s of seasons) {
+    const teams = s.teams;
+
+    const byPoints = [...teams].sort((a,b) =>
+      (b.record?.overall?.pointsFor || 0) -
+      (a.record?.overall?.pointsFor || 0)
+    );
+
+    const bestScorer = byPoints[0];
+
+    const bestRecord = [...teams].sort((a,b) =>
+      (b.record?.overall?.wins || 0) -
+      (a.record?.overall?.wins || 0)
+    )[0];
+
+    const mostUnlucky = [...teams]
+      .map(t => {
+        const r = t.record?.overall || {};
+
+        return {
+          name:t.name,
+          differential:
+            (r.pointsFor || 0) -
+            (r.pointsAgainst || 0),
+          wins:r.wins || 0,
+          losses:r.losses || 0
+        };
+      })
+      .filter(t => t.losses > t.wins)
+      .sort((a,b) => b.differential - a.differential)[0];
+
+    if (bestScorer) {
+      rows.push([
+        s.year,
+        "Scoring King",
+        bestScorer.name,
+        fmt(bestScorer.record?.overall?.pointsFor || 0) +
+          " points"
+      ]);
+    }
+
+    if (bestRecord) {
+      rows.push([
+        s.year,
+        "Regular Season King",
+        bestRecord.name,
+        (bestRecord.record?.overall?.wins || 0) +
+          " wins"
+      ]);
+    }
+
+    if (mostUnlucky) {
+      rows.push([
+        s.year,
+        "Unluckiest Manager",
+        mostUnlucky.name,
+        "Point differential: " +
+          fmt(mostUnlucky.differential)
+      ]);
+    }
+  }
+
+  section.innerHTML = `
+    <h2>Fantasy Football Awards</h2>
+    <p>Celebrating greatness, bad luck, and questionable
+    fantasy football management.</p>
+
+    ${table(
+      ["Season","Award","Winner","Achievement"],
+      rows.sort((a,b) => b[0] - a[0])
+    )}
+  `;
+}
+
+/* Connect the expansion to the existing website */
+
+const originalRender = render;
+
+render = function() {
+  originalRender();
+
+  buildProfiles();
+  buildRivalryExplorer();
+  buildRecordBook();
+  buildTimeline();
+  buildAwards();
+};load();
 </script>
 </body>
 </html>
