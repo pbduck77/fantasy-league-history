@@ -1227,10 +1227,31 @@ render = function() {
 
   const previousRender = render;
 
-  render = function () {
-    previousRender();
+render = function () {
+  previousRender();
+
+  try {
     buildExtras();
-  };
+  } catch (error) {
+    console.error("League extras error:", error);
+
+    const message =
+      "Unable to load additional statistics: " +
+      error.message;
+
+    ["championshipAudit", "powerRankings",
+     "championshipDroughts", "playoffDrama"]
+      .forEach(id => {
+        const section = document.getElementById(id);
+        if (section) {
+          section.innerHTML =
+            "<h2>Statistics Error</h2><p>" +
+            message.replace(/</g, "&lt;") +
+            "</p>";
+        }
+      });
+  }
+};
 })();
 };load();
 </script>
