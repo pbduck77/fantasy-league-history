@@ -977,6 +977,261 @@ render = function() {
   buildRecordBook();
   buildTimeline();
   buildAwards();
+  /* LEAGUE HISTORY: DESIGN, RECORDS & CHAMPIONSHIP AUDIT */
+
+(function () {
+  const style = document.createElement("style");
+  style.textContent = `
+    body {
+      background: linear-gradient(160deg,#07111f,#101d34);
+      line-height: 1.55;
+    }
+    header {
+      border-bottom: 3px solid #fbbf24;
+      padding: 55px 20px;
+    }
+    header h1 {
+      font-size: clamp(30px,5vw,52px);
+      letter-spacing: -1px;
+      text-shadow: 0 3px 18px #0008;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 5px 20px #0005;
+    }
+    nav button {
+      font-weight: bold;
+      transition: background .2s, transform .2s;
+    }
+    nav button:hover {
+      transform: translateY(-2px);
+    }
+    .card {
+      border: 1px solid #344763;
+      box-shadow: 0 8px 25px #0003;
+    }
+    .stat { font-size: 32px; }
+    h2 {
+      margin-top: 35px;
+      border-left: 4px solid #fbbf24;
+      padding-left: 12px;
+    }
+    tr:nth-child(even) {
+      background: #ffffff08;
+    }
+    @media(max-width:600px) {
+      nav { position: static; }
+      nav button { flex: 1 1 130px; }
+      main { padding: 12px; }
+      .card { padding: 15px; }
+    }
+  `;
+  document.head.appendChild(style);
+
+  function addSection(id, title) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = title;
+
+    const section = document.createElement("section");
+    section.id = id;
+    section.innerHTML = "<h2>" + title + "</h2>";
+
+    document.getElementById("navigation")
+      .appendChild(button);
+    document.querySelector("main").appendChild(section);
+
+    button.addEventListener("click", () => {
+      document.querySelectorAll("main section")
+        .forEach(s => s.classList.remove("active"));
+      section.classList.add("active");
+    });
+
+    return section;
+  }
+
+  const audit = addSection(
+    "championshipAudit", "Championship Verification"
+  );
+
+  const rankings = addSection(
+    "powerRankings", "Manager Power Rankings"
+  );
+
+  const droughts = addSection(
+    "championshipDroughts", "Championship Droughts"
+  );
+
+  const playoffDrama = addSection(
+    "playoffDrama", "Playoff Heartbreak"
+  );
+
+  function buildExtras() {
+    const fs = [...franchises.values()];
+    const sortedSeasons = [...seasons]
+      .sort((a,b) => a.year - b.year);
+
+    /* Compare ESPN champion ranking with final playoff */
+    const auditRows = sortedSeasons.map(s => {
+      const ranked = s.teams.filter(
+        t => Number(t.rankCalculatedFinal) === 1
+      );
+
+      const playoffGames = games.filter(g =>
+        g.year === s.year &&
+        g.tier === "WINNERS_BRACKET"
+      );
+
+      const finalWeek = playoffGames.length
+        ? Math.max(...playoffGames.map(g => g.week))
+        : null;
+
+      const finals = playoffGames.filter(
+        g => g.week === finalWeek
+      );
+
+      const champion = ranked.length === 1
+        ? ranked[0] : null;
+
+      let status = "Review required";
+
+      if (champion && finals.length === 1) {
+        const final = finals[0];
+        const winner = final.winner === "HOME"
+          ? final.home : final.away;
+
+        status = winner === champion.name
+          ? "Playoff result matches"
+          : "Check championship result";
+      }
+
+      return [
+        s.year,
+        champion?.name || "Unknown",
+        finalWeek || "Unknown",
+        status
+      ];
+    });
+
+    audit.innerHTML = `
+      <h2>Championship Verification</h2>
+      <p>Checks ESPN's final ranking against the
+      last recorded winners-bracket matchup.
+      Manual review is still recommended.</p>
+      ${table(
+        ["Season","ESPN Champion","Final Week","Status"],
+        auditRows
+      )}
+    `;
+
+    /* Historical power rankings */
+    const power = fs.map(f => {
+      const gamesPlayed = f.wins + f.losses + f.ties;
+      const winPct = gamesPlayed
+        ? (f.wins + f.ties / 2) / gamesPlayed
+        : 0;
+
+      const score =
+        winPct * 100 +
+        f.titles * 20 +
+        Math.min(gamesPlayed,100) * .1;
+
+      return {
+        name:f.name,
+        score,
+        winPct,
+        titles:f.titles,
+        gamesPlayed
+      };
+    }).sort((a,b) => b.score - a.score);
+
+    rankings.innerHTML = `
+      <h2>All-Time Manager Power Rankings</h2>
+      <p>Formula: winning percentage × 100,
+      plus 20 points per championship,
+      plus up to 10 longevity points.</p>
+      ${table(
+        ["Rank","Franchise","Rating","Titles","Games"],
+        power.map((f,i) => [
+          i+1,
+          f.name,
+          f.score.toFixed(1),
+          f.titles,
+          f.gamesPlayed
+        ])
+      )}
+    `;
+
+    /* Championship droughts */
+    const latest = Math.max(
+      ...sortedSeasons.map(s => s.year)
+    );
+
+    const droughtRows = fs.map(f => {
+      const years = [...f.seasons].sort((a,b)=>a-b);
+      const titleYears = champions
+        .filter(c => c.key === f.key)
+        .map(c => c.year);
+
+      const lastTitle = titleYears.length
+        ? Math.max(...titleYears) : null;
+
+      const seasonsSince = years.filter(y =>
+        lastTitle === null || y > lastTitle
+      ).length;
+
+      return [
+        f.name,
+        lastTitle || "Never",
+        seasonsSince
+      ];
+    }).sort((a,b)=>b[2]-a[2]);
+
+    droughts.innerHTML = `
+      <h2>The Championship Drought Tracker</h2>
+      <p>Counts seasons played since each franchise's
+      most recent title.</p>
+      ${table(
+        ["Franchise","Last Championship","Seasons Since"],
+        droughtRows
+      )}
+    `;
+
+    /* Playoff heartbreak */
+    const heartbreak = games
+      .filter(g =>
+        g.tier === "WINNERS_BRACKET" &&
+        g.winner !== "TIE"
+      )
+      .sort((a,b)=>a.margin-b.margin)
+      .slice(0,25);
+
+    playoffDrama.innerHTML = `
+      <h2>Playoff Heartbreak Hall of Fame</h2>
+      <p>The closest completed winners-bracket
+      playoff matchups in league history.</p>
+      ${table(
+        ["Season","Week","Matchup","Margin"],
+        heartbreak.map(g => [
+          g.year,
+          g.week,
+          g.home + " " + fmt(g.hs) +
+          " vs " + g.away + " " + fmt(g.as),
+          fmt(g.margin)
+        ])
+      )}
+    `;
+  }
+
+  const previousRender = render;
+
+  render = function () {
+    previousRender();
+    buildExtras();
+  };
+})();
 };load();
 </script>
 </body>
